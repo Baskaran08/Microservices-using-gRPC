@@ -1,0 +1,95 @@
+services:
+
+  discovery-server:
+    build: ./EurekaServer
+    container_name: discovery-server-gRPC
+    ports:
+      - "8761:8761"
+
+  product-service:
+    build: ./ProductService
+    container_name: product-service-gRPC
+    depends_on:
+      mysql-product:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8081/actuator/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+
+  order-service:
+    build: ./OrderService
+    container_name: order-service-gRPC
+    depends_on:
+      mysql-order:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+    ports:
+      - "8082:8082"
+
+  gateway:
+    build: ./ApiGateway
+    container_name: gateway-gRPC
+    ports:
+      - "8000:8000"
+
+  mysql-order:
+    image: mysql:8.0
+    container_name: order-mysql-db-gRPC
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ecommerce
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_order_data_gRPC:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      interval: 5s
+      retries: 10
+
+  mysql-product:
+    image: mysql:8.0
+    container_name: product-mysql-db-gRPC
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ecommerce
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql_product_data_gRPC:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      interval: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    restart: unless-stopped
+
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web Console
+
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+
+    volumes:
+      - minio-data:/data
+
+    command: server /data --console-address ":9001"
+
+
+volumes:
+  mysql_product_data_gRPC:
+  mysql_order_data_gRPC:
+  minio-data:
